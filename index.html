@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Naval Analítica | Gantt Maximizado V10.2</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght=400;500;600;700&family=Rajdhani:wght=600&display=swap');
+        body { background: #0b0f1a; color: #e2e8f0; font-family: 'Inter', sans-serif; }
+        .font-v2 { font-family: 'Rajdhani', sans-serif; text-transform: uppercase; }
+        .card-bg { background: #161c2d; border: 1px solid rgba(255,255,255,0.05); }
+        
+        ::-webkit-scrollbar { height: 8px; width: 8px; }
+        ::-webkit-scrollbar-track { background: #0b0f1a; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3b82f6; }
+
+        .drag-over {
+            border-top: 3px solid #3b82f6 !important;
+            background: rgba(59, 130, 246, 0.1) !important;
+        }
+
+        @media print {
+            @page { size: landscape; margin: 0.5cm; }
+            body { 
+                background: white !important; 
+                color: black !important; 
+                padding: 0 !important; 
+                -webkit-print-color-adjust: exact !important; 
+                print-color-adjust: exact !important; 
+            }
+            .no-print { display: none !important; }
+            .card-bg { background: white !important; border: 1px solid #ddd !important; color: black !important; }
+            span, h1, h2, h3, div, label { color: black !important; }
+            .gantt-container { overflow: visible !important; width: 100% !important; }
+            #ganttGrid > div { background: #ffffff !important; color: #000000 !important; border-color: #e2e8f0 !important; }
+            .gantt-bar { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; border: 1px solid rgba(0,0,0,0.1) !important; }
+            .func-badge { background: #ffffff !important; color: #000000 !important; border: 1px solid #000000 !important; }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-6">
+
+    <div class="max-w-7xl mx-auto space-y-6">
+        
+        <header id="mainHeader" class="flex flex-col md:flex-row justify-between items-center gap-4 border-b border-white/5 pb-4 no-print">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600/20 p-2.5 rounded-lg border border-blue-500/30">
+                    <i data-lucide="anchor" class="w-6 h-6 text-blue-500"></i>
+                </div>
+                <div>
+                    <h1 class="font-v2 text-2xl text-blue-500 tracking-tighter leading-none">Naval Analítica</h1>
+                    <p class="text-slate-500 text-[10px] uppercase tracking-widest font-bold mt-1">Planejamento Operacional</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <button onclick="exportarJSON()" class="bg-slate-800 hover:bg-slate-700 p-2 rounded-lg text-sm flex items-center gap-1.5 border border-white/5" title="Backup">
+                    <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i> Backup
+                </button>
+                <label class="bg-slate-800 hover:bg-slate-700 p-2 rounded-lg text-sm flex items-center gap-1.5 border border-white/5 cursor-pointer" title="Importar">
+                    <i data-lucide="upload" class="w-4 h-4 text-blue-400"></i> Importar
+                    <input type="file" id="importFile" accept=".json" class="hidden" onchange="importarJSON(event)">
+                </label>
+                <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg font-v2 text-sm flex items-center gap-2 transition-all">
+                    <i data-lucide="printer" class="w-4 h-4"></i> Imprimir Relatório
+                </button>
+            </div>
+        </header>
+
+        <div id="cadastroArea" class="grid grid-cols-1 md:grid-cols-2 gap-4 no-print">
+            <div class="card-bg p-4 rounded-xl space-y-3">
+                <h3 class="font-v2 text-sm text-blue-400 font-bold flex items-center gap-1.5"><i data-lucide="layout"></i> Cadastrar Ambiente</h3>
+                <div class="flex gap-2">
+                    <input type="text" id="envName" placeholder="Ex: Upperdeck 669" class="bg-black/40 border border-white/10 rounded-lg p-2 text-xs flex-1 outline-none focus:border-blue-500 text-white">
+                    <button onclick="addAmbiente()" class="bg-blue-600 hover:bg-blue-700 px-4 rounded-lg text-xs font-bold">+</button>
+                </div>
+                <div id="envList" class="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto pt-1"></div>
+            </div>
+
+            <div class="card-bg p-4 rounded-xl space-y-3">
+                <h3 class="font-v2 text-sm text-blue-400 font-bold flex items-center gap-1.5"><i data-lucide="users"></i> Cadastrar Funcionário</h3>
+                <div class="flex gap-2">
+                    <input type="text" id="funcName" placeholder="Nome do Colaborador" class="bg-black/40 border border-white/10 rounded-lg p-2 text-xs flex-1 outline-none focus:border-blue-500 text-white">
+                    <button onclick="addFuncionario()" class="bg-blue-600 hover:bg-blue-700 px-4 rounded-lg text-xs font-bold">+</button>
+                </div>
+                <div id="funcList" class="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto pt-1"></div>
+            </div>
+        </div>
+
+        <div class="flex flex-col lg:flex-row gap-6 items-start">
+            
+            <div id="sidePanel" class="w-full lg:w-[20%] card-bg p-3 rounded-xl space-y-3 no-print shrink-0">
+                <div class="border-b border-white/5 pb-1.5">
+                    <h3 class="font-v2 text-xs text-blue-400 font-bold flex items-center gap-1.5">
+                        <i data-lucide="eye" class="w-3.5 h-3.5"></i> Exibição
+                    </h3>
+                </div>
+                <div id="filterEnvContainer" class="space-y-1.5 max-h-[350px] overflow-y-auto pr-1">
+                    </div>
+            </div>
+
+            <div id="ganttContainer" class="w-full lg:w-[80%] card-bg rounded-xl p-4 overflow-x-auto gantt-container transition-all duration-300">
+                
+                <div class="flex justify-between items-center bg-slate-900/40 p-2 rounded-lg border border-white/5 mb-3 no-print">
+                    <div class="flex items-center gap-2">
+                        <button onclick="abrirModalAtividade()" class="bg-blue-600 hover:bg-blue-700 text-white font-v2 text-xs font-bold px-3 py-1.5 rounded-md flex items-center gap-1.5 shadow-lg shadow-blue-600/10" title="Nova Atividade">
+                            <i data-lucide="plus" class="w-4 h-4"></i> <span class="hidden sm:inline">Nova Atividade</span>
+                        </button>
+                        
+                        <button onclick="toggleMaximizarGantt()" id="btnMaximize" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/10 p-1.5 rounded-md flex items-center gap-1.5 text-xs font-bold" title="Alternar Modo Foco (Tela Cheia)">
+                            <i data-lucide="maximize-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="flex items-center gap-3">
+                        <button onclick="mudarMes(-1)" class="p-1 hover:bg-white/5 rounded"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+                        <h2 id="currentMonthLabel" class="font-v2 text-xs text-white font-bold tracking-wide">Mês</h2>
+                        <button onclick="mudarMes(1)" class="p-1 hover:bg-white/5 rounded"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+                    </div>
+
+                    <button onclick="alternarTodasSemanas()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/10 text-[9px] uppercase tracking-wider font-bold px-2 py-1 rounded">
+                        Dias (Expandir/Recolher)
+                    </button>
+                </div>
+
+                <div id="ganttGrid" class="min-w-[900px] grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="activityModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4 no-print">
+        <div class="bg-[#161c2d] border border-white/10 rounded-xl p-5 w-full max-w-lg space-y-4 shadow-2xl">
+            <div class="flex justify-between items-center border-b border-white/5 pb-2">
+                <h3 id="modalActivityTitle" class="font-v2 text-sm text-blue-400 font-bold">Lançar Atividade</h3>
+                <button onclick="fecharModalAtividade()" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            
+            <input type="hidden" id="formActId" value="">
+
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="text-[10px] uppercase text-slate-400 font-bold block mb-1">Nome da Atividade</label>
+                    <input type="text" id="formActName" placeholder="Ex: Corte de ACM do Upperdeck" class="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-blue-500">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="text-[10px] uppercase text-slate-400 font-bold block mb-1">Ambiente Vinculado</label>
+                        <select id="formActEnv" class="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-slate-300 outline-none focus:border-blue-500"></select>
+                    </div>
+                    <div>
+                        <label class="text-[10px] uppercase text-slate-400 font-bold block mb-1">Cor no Gráfico</label>
+                        <input type="color" id="formActColor" value="#3b82f6" class="w-full h-[34px] rounded-lg bg-transparent cursor-pointer border border-white/10">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 bg-black/20 p-2.5 rounded-lg border border-white/5">
+                    <div>
+                        <label class="text-[10px] uppercase text-blue-400 font-bold block mb-1">Data de Início</label>
+                        <input type="date" id="formActStart" class="w-full bg-slate-900 border border-white/10 rounded-md p-1.5 text-white outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="text-[10px] uppercase text-blue-400 font-bold block mb-1">Data de Término</label>
+                        <input type="date" id="formActEnd" class="w-full bg-slate-900 border border-white/10 rounded-md p-1.5 text-white outline-none focus:border-blue-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="text-[10px] uppercase text-slate-400 font-bold block mb-1">Alocação de Equipe</label>
+                    <select onchange="adicionarFuncionarioAoForm(this.value); this.value='';" id="formActFuncSelect" class="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-slate-300 outline-none focus:border-blue-500/50 mb-2"></select>
+                    <div id="formActTeamBadges" class="flex flex-wrap gap-1 bg-black/40 p-2 rounded-lg min-h-10 border border-white/5"></div>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center pt-2 border-t border-white/5">
+                <div>
+                    <button id="formBtnDelete" onclick="solicitarExclusaoForm()" class="bg-red-950 hover:bg-red-900 text-red-400 border border-red-800/40 px-3 py-1.5 rounded-lg text-xs font-bold hidden flex items-center gap-1">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Excluir Atividade
+                    </button>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="fecharModalAtividade()" class="bg-slate-800 hover:bg-slate-700 px-4 py-1.5 rounded-lg text-xs font-bold text-slate-300">Cancelar</button>
+                    <button onclick="salvarAtividadeForm()" class="bg-blue-600 hover:bg-blue-700 px-5 py-1.5 rounded-lg text-xs font-bold text-white font-v2 tracking-wide">Salvar Configuração</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="confirmModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50 p-4 no-print">
+        <div class="bg-[#161c2d] border border-red-500/20 rounded-xl p-5 w-full max-w-sm space-y-4 shadow-2xl text-center">
+            <div class="w-12 h-12 bg-red-500/10 border border-red-500/20 text-red-500 rounded-full flex items-center justify-center mx-auto">
+                <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+            </div>
+            <div>
+                <h3 class="font-v2 text-base text-white font-bold">Confirmar Ação</h3>
+                <p id="confirmModalMessage" class="text-xs text-slate-400 mt-1">Tem certeza disso?</p>
+            </div>
+            <div class="flex justify-center gap-3 pt-2">
+                <button onclick="fecharConfirmModal()" class="bg-slate-800 hover:bg-slate-700 px-5 py-1.5 rounded-lg text-xs font-bold text-slate-300">Não</button>
+                <button id="confirmModalBtnSim" class="bg-red-600 hover:bg-red-700 px-5 py-1.5 rounded-lg text-xs font-bold text-white font-v2">Sim, Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let estado = {
+            ambientes: [],
+            funcionarios: [],
+            atividades: [],
+            filtrosAmbiente: {}
+        };
+
+        let colapsados = {
+            semanasExpandidas: {}
+        };
+
+        let dataFoco = new Date(2026, 4, 1); 
+        let dragSourceActId = null;
+        let equipeTemporariaForm = [];
+        let isGanttMaximizado = false;
+
+        window.onload = function() {
+            lucide.createIcons();
+            atualizarInterface();
+        };
+
+        // FUNÇÃO DE MÁXIMIZAR DINÂMICO (TOGGLE)
+        function toggleMaximizarGantt() {
+            isGanttMaximizado = !isGanttMaximizado;
+            
+            const sidePanel = document.getElementById('sidePanel');
+            const ganttContainer = document.getElementById('ganttContainer');
+            const mainHeader = document.getElementById('mainHeader');
+            const cadastroArea = document.getElementById('cadastroArea');
+            const btnMaximize = document.getElementById('btnMaximize');
+
+            if (isGanttMaximizado) {
+                // Esconde as outras seções secundárias para foco total
+                sidePanel.classList.add('hidden');
+                mainHeader.classList.add('hidden');
+                cadastroArea.classList.add('hidden');
+                
+                // Força o container do Gantt a usar toda a largura disponível
+                ganttContainer.classList.remove('lg:w-[80%]');
+                ganttContainer.classList.add('w-full');
+                
+                // Atualiza o botão para o ícone de restaurar/minimizar
+                btnMaximize.innerHTML = `<i data-lucide="minimize-2" class="w-4 h-4"></i>`;
+                btnMaximize.classList.replace('bg-slate-800', 'bg-blue-600/30');
+            } else {
+                // Restaura o layout padrão de engenharia
+                sidePanel.classList.remove('hidden');
+                mainHeader.classList.remove('hidden');
+                cadastroArea.classList.remove('hidden');
+                
+                ganttContainer.classList.remove('w-full');
+                ganttContainer.classList.add('lg:w-[80%]');
+                
+                btnMaximize.innerHTML = `<i data-lucide="maximize-2" class="w-4 h-4"></i>`;
+                btnMaximize.classList.replace('bg-blue-600/30', 'bg-slate-800');
+            }
+            lucide.createIcons();
+        }
+
+        function atualizarInterface() {
+            renderizarListasAuxiliares();
+            renderizarFiltrosAmbiente();
+            renderizarGantt();
+        }
+
+        function addAmbiente() {
+            const name = document.getElementById('envName').value.trim();
+            if(name && !estado.ambientes.includes(name)) {
+                estado.ambientes.push(name);
+                estado.filtrosAmbiente[name] = true;
+                document.getElementById('envName').value = '';
+                atualizarInterface();
+            }
+        }
+
+        function removerAmbienteBase(name) {
+            abrirConfirmModal(`Isso removerá o ambiente "${name}" e desvinculará suas atividades. Continuar?`, function() {
+                estado.ambientes = estado.ambientes.filter(e => e !== name);
+                delete estado.filtrosAmbiente[name];
+                estado.atividades = estado.atividades.filter(a => a.ambiente !== name);
+                atualizarInterface();
+            });
+        }
+
+        function addFuncionario() {
+            const name = document.getElementById('funcName').value.trim();
+            if(name && !estado.funcionarios.includes(name)) {
+                estado.funcionarios.push(name);
+                document.getElementById('funcName').value = '';
+                atualizarInterface();
+            }
+        }
+
+        function removerFuncionarioBase(name) {
+            abrirConfirmModal(`Remover "${name}" de toda a base operacional?`, function() {
+                estado.funcionarios = estado.funcionarios.filter(f => f !== name);
+                estado.atividades.forEach(a => { a.equipe = a.equipe.filter(f => f !== name); });
+                atualizarInterface();
+            });
+        }
+
+        function renderizarListasAuxiliares() {
+            const envList = document.getElementById('envList');
+            const funcList = document.getElementById('funcList');
+
+            envList.innerHTML = estado.ambientes.map(e => `
+                <span class="bg-blue-950 text-blue-400 text-[10px] px-2 py-0.5 rounded border border-blue-800/40 flex items-center gap-1">
+                    ${e} <button onclick="removerAmbienteBase('${e}')" class="text-red-400 hover:text-red-200 font-bold ml-1">×</button>
+                </span>
+            `).join('');
+
+            funcList.innerHTML = estado.funcionarios.map(f => `
+                <span class="bg-slate-800 text-slate-300 text-[10px] px-2 py-0.5 rounded border border-white/5 flex items-center gap-1">
+                    ${f} <button onclick="removerFuncionarioBase('${f}')" class="text-red-400 hover:text-red-200 font-bold ml-1">×</button>
+                </span>
+            `).join('');
+        }
+
+        function renderizarFiltrosAmbiente() {
+            const container = document.getElementById('filterEnvContainer');
+            if (estado.ambientes.length === 0) {
+                container.innerHTML = `<p class="text-[11px] text-slate-600 italic">Nenhum ambiente.</p>`;
+                return;
+            }
+
+            container.innerHTML = estado.ambientes.map(env => {
+                const checked = estado.filtrosAmbiente[env] !== false;
+                return `
+                    <label class="flex items-center gap-2 bg-black/20 hover:bg-black/40 p-1.5 rounded-md border border-white/5 cursor-pointer select-none">
+                        <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleFiltroAmbiente('${env}', this.checked)" class="w-3.5 h-3.5 rounded border-white/10 bg-slate-900 text-blue-600 focus:ring-0">
+                        <span class="text-xs text-slate-300 truncate">${env}</span>
+                    </label>
+                `;
+            }).join('');
+        }
+
+        function toggleFiltroAmbiente(env, isChecked) {
+            estado.filtrosAmbiente[env] = isChecked;
+            renderizarGantt();
+        }
+
+        function abrirModalAtividade(actId = null) {
+            const envSelect = document.getElementById('formActEnv');
+            const funcSelect = document.getElementById('formActFuncSelect');
+            
+            envSelect.innerHTML = estado.ambientes.map(e => `<option value="${e}">${e}</option>`).join('') || '<option value="">Crie um ambiente primeiro</option>';
+            funcSelect.innerHTML = `<option value="">Escolher...</option>` + estado.funcionarios.map(f => `<option value="${f}">${f}</option>`).join('');
+
+            if(actId) {
+                const act = estado.atividades.find(a => a.id === actId);
+                if(!act) return;
+
+                document.getElementById('modalActivityTitle').innerText = "Editar Atividade";
+                document.getElementById('formActId').value = act.id;
+                document.getElementById('formActName').value = act.nome;
+                document.getElementById('formActEnv').value = act.ambiente;
+                document.getElementById('formActColor').value = act.cor;
+                document.getElementById('formActStart').value = act.inicio;
+                document.getElementById('formActEnd').value = act.fim;
+                equipeTemporariaForm = [...act.equipe];
+                document.getElementById('formBtnDelete').classList.remove('hidden');
+            } else {
+                document.getElementById('modalActivityTitle').innerText = "Lançar Nova Atividade";
+                document.getElementById('formActId').value = "";
+                document.getElementById('formActName').value = "";
+                document.getElementById('formActColor').value = "#3b82f6";
+                document.getElementById('formActStart').value = "";
+                document.getElementById('formActEnd').value = "";
+                equipeTemporariaForm = [];
+                document.getElementById('formBtnDelete').classList.add('hidden');
+            }
+
+            atualizarBadgesEquipeForm();
+            const modal = document.getElementById('activityModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function fecharModalAtividade() {
+            const modal = document.getElementById('activityModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function adicionarFuncionarioAoForm(name) {
+            if(name && !equipeTemporariaForm.includes(name)) {
+                equipeTemporariaForm.push(name);
+                atualizarBadgesEquipeForm();
+            }
+        }
+
+        function removerFuncionarioDoForm(name) {
+            equipeTemporariaForm = equipeTemporariaForm.filter(f => f !== name);
+            atualizarBadgesEquipeForm();
+        }
+
+        function atualizarBadgesEquipeForm() {
+            const container = document.getElementById('formActTeamBadges');
+            if(equipeTemporariaForm.length === 0) {
+                container.innerHTML = `<span class="text-slate-600 italic text-[11px]">Nenhum colaborador alocado.</span>`;
+                return;
+            }
+            container.innerHTML = equipeTemporariaForm.map(f => `
+                <span class="bg-slate-800 text-slate-200 text-[11px] pl-2 pr-1 py-0.5 rounded border border-white/10 flex items-center gap-1">
+                    ${f} <button onclick="removerFuncionarioDoForm('${f}')" class="text-red-400 hover:text-red-300 font-bold px-0.5">×</button>
+                </span>
+            `).join('');
+        }
+
+        function salvarAtividadeForm() {
+            const id = document.getElementById('formActId').value;
+            const nome = document.getElementById('formActName').value.trim();
+            const ambiente = document.getElementById('formActEnv').value;
+            const cor = document.getElementById('formActColor').value;
+            const inicio = document.getElementById('formActStart').value;
+            const end = document.getElementById('formActEnd').value;
+
+            if(!nome || !ambiente) {
+                alert("Por favor, informe ao menos o Nome e o Ambiente.");
+                return;
+            }
+
+            if(id) {
+                const act = estado.atividades.find(a => a.id === id);
+                if(act) {
+                    act.nome = nome;
+                    act.ambiente = ambiente;
+                    act.cor = cor;
+                    act.inicio = inicio;
+                    act.fim = end;
+                    act.equipe = [...equipeTemporariaForm];
+                }
+            } else {
+                estado.atividades.push({
+                    id: 'act_' + Date.now(),
+                    nome: nome,
+                    ambiente: ambiente,
+                    cor: cor,
+                    inicio: inicio,
+                    fim: end,
+                    equipe: [...equipeTemporariaForm]
+                });
+            }
+
+            fecharModalAtividade();
+            atualizarInterface();
+        }
+
+        function solicitarExclusaoForm() {
+            const id = document.getElementById('formActId').value;
+            const nome = document.getElementById('formActName').value;
+            if(!id) return;
+
+            abrirConfirmModal(`Confirma a exclusão definitiva da atividade "${nome}"?`, function() {
+                estado.atividades = estado.atividades.filter(a => a.id !== id);
+                fecharModalAtividade();
+                atualizarInterface();
+            });
+        }
+
+        function handleActDragStart(e, actId) {
+            dragSourceActId = actId;
+            e.dataTransfer.effectAllowed = 'move';
+        }
+
+        function handleActDragOver(e, element) {
+            if(e.preventDefault) e.preventDefault();
+            element.classList.add('drag-over');
+            return false;
+        }
+
+        function handleActDragLeave(element) {
+            element.classList.remove('drag-over');
+        }
+
+        function handleActDrop(e, targetActId, element) {
+            if(e.stopPropagation) e.stopPropagation();
+            element.classList.remove('drag-over');
+
+            if(dragSourceActId && dragSourceActId !== targetActId) {
+                const srcIdx = estado.atividades.findIndex(a => a.id === dragSourceActId);
+                const tgtIdx = estado.atividades.findIndex(a => a.id === targetActId);
+
+                if(srcIdx !== -1 && tgtIdx !== -1) {
+                    const itemMovido = estado.atividades.splice(srcIdx, 1)[0];
+                    estado.atividades.splice(tgtIdx, 0, itemMovido);
+                    atualizarInterface();
+                }
+            }
+            return false;
+        }
+
+        function mudarMes(direcao) {
+            dataFoco.setMonth(dataFoco.getMonth() + direcao);
+            colapsados.semanasExpandidas = {};
+            renderizarGantt();
+        }
+
+        function toggleSemana(numSemana) {
+            colapsados.semanasExpandidas[numSemana] = !colapsados.semanasExpandidas[numSemana];
+            renderizarGantt();
+        }
+
+        function alternarTodasSemanas() {
+            const algumAberto = [1,2,3,4,5].some(s => colapsados.semanasExpandidas[s]);
+            [1,2,3,4,5].forEach(s => { colapsados.semanasExpandidas[s] = !algumAberto; });
+            renderizarGantt();
+        }
+
+        function obterDiasDoMes(ano, mes) {
+            let data = new Date(ano, mes, 1);
+            let dias = [];
+            while (data.getMonth() === mes) {
+                dias.push(new Date(data));
+                data.setDate(data.getDate() + 1);
+            }
+            return dias;
+        }
+
+        function renderizarGantt() {
+            const ano = dataFoco.getFullYear();
+            const mes = dataFoco.getMonth();
+            const mesesNome = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+            document.getElementById('currentMonthLabel').innerText = `${mesesNome[mes]} de ${ano}`;
+
+            const todosDias = obterDiasDoMes(ano, mes);
+            let semanas = {};
+            todosDias.forEach(d => {
+                const s = Math.ceil(d.getDate() / 7);
+                if(!semanas[s]) semanas[s] = [];
+                semanas[s].push(d);
+            });
+
+            const listaSemanasChaves = Object.keys(semanas).map(Number);
+            const gridContainer = document.getElementById('ganttGrid');
+            gridContainer.innerHTML = "";
+
+            let gridTemplateColumns = "260px "; 
+            listaSemanasChaves.forEach(s => {
+                if (colapsados.semanasExpandidas[s]) {
+                    gridTemplateColumns += `repeat(${semanas[s].length}, minmax(22px, 1fr)) `; 
+                } else {
+                    gridTemplateColumns += "65px "; 
+                }
+            });
+            gridContainer.style.gridTemplateColumns = gridTemplateColumns;
+
+            // Header Semanas
+            let headerHTML = `<div class="p-1 font-v2 text-[10px] text-slate-500 font-bold uppercase tracking-wider self-end">Atividades do Projeto</div>`;
+            listaSemanasChaves.forEach(s => {
+                const isExp = colapsados.semanasExpandidas[s];
+                headerHTML += `
+                    <div onclick="toggleSemana(${s})" class="cursor-pointer text-center p-1 bg-slate-900 border border-white/5 text-[9px] font-bold uppercase tracking-tighter ${isExp ? 'bg-blue-950 text-blue-400' : 'text-slate-400 hover:bg-slate-800'}" style="grid-column: span ${isExp ? semanas[s].length : 1}">
+                        Sem ${s} <span class="text-[6px] block text-slate-600 no-print">${isExp ? 'Recolher ▲' : 'Expandir ▼'}</span>
+                    </div>`;
+            });
+            gridContainer.innerHTML += headerHTML;
+
+            // Header Dias
+            let subHeaderHTML = `<div></div>`;
+            listaSemanasChaves.forEach(s => {
+                const isExp = colapsados.semanasExpandidas[s];
+                if(isExp) {
+                    semanas[s].forEach(d => {
+                        subHeaderHTML += `<div class="text-center text-[9px] font-mono font-bold text-slate-500 bg-slate-900/40 py-0.5 border-r border-white/5">${String(d.getDate()).padStart(2,'0')}</div>`;
+                    });
+                } else {
+                    subHeaderHTML += `<div class="bg-transparent"></div>`;
+                }
+            });
+            gridContainer.innerHTML += subHeaderHTML;
+
+            const atividadesFiltradas = estado.atividades.filter(act => estado.filtrosAmbiente[act.ambiente] !== false);
+
+            if(atividadesFiltradas.length === 0) {
+                gridContainer.innerHTML += `<div class="col-span-full text-center p-8 text-xs text-slate-600 italic">Nenhuma atividade ativa nos filtros.</div>`;
+                return;
+            }
+
+            // Renderizar as Atividades
+            atividadesFiltradas.forEach(act => {
+                const prazoDefinido = act.inicio && act.fim;
+                const prazosTexto = prazoDefinido ? `${formatarDataBR(act.inicio)} a ${formatarDataBR(act.fim)}` : 'Sem prazo';
+
+                let rowHTML = `
+                    <div draggable="true"
+                         ondragstart="handleActDragStart(event, '${act.id}')"
+                         ondragover="handleActDragOver(event, this)"
+                         ondragleave="handleActDragLeave(this)"
+                         ondrop="handleActDrop(event, '${act.id}', this)"
+                         class="px-2 py-1 border-b border-r border-white/5 flex flex-col justify-center min-h-[46px] bg-black/10 hover:bg-black/30 transition-all cursor-grab active:cursor-grabbing relative group">
+                        
+                        <div class="flex justify-between items-center gap-1">
+                            <span class="text-xs font-bold text-white block truncate flex-1" title="${act.nome}">${act.nome}</span>
+                            <button onclick="abrirModalAtividade('${act.id}')" class="p-0.5 text-slate-500 hover:text-blue-400 bg-slate-900/40 rounded border border-white/5 no-print shrink-0" title="Editar">
+                                <i data-lucide="edit-3" class="w-2.5 h-2.5"></i>
+                            </button>
+                        </div>
+
+                        <div class="text-[9px] font-mono text-slate-400 mt-0.5 flex items-center gap-1.5 truncate">
+                            <span class="font-v2 font-bold text-blue-400 tracking-tight uppercase">📁 ${act.ambiente}</span>
+                            <span class="text-slate-600">|</span>
+                            <span class="text-slate-500">${prazosTexto}</span>
+                        </div>
+
+                        <div class="flex flex-wrap gap-0.5 mt-1 border-t border-white/5 pt-0.5">
+                            ${act.equipe.map(f => `<span class="func-badge bg-slate-800 text-slate-300 text-[8px] px-1 rounded border border-white/5 font-medium">${f}</span>`).join('')}
+                            ${act.equipe.length === 0 ? '<span class="text-[8px] text-slate-600 italic">Sem equipe</span>' : ''}
+                        </div>
+                    </div>
+                `;
+
+                // Colunas do Cronograma
+                listaSemanasChaves.forEach((s, idx) => {
+                    const isExp = colapsados.semanasExpandidas[s];
+                    
+                    if (isExp) {
+                        semanas[s].forEach(d => {
+                            const dentroDoPrazo = verificaDataNoPrazo(d, act.inicio, act.fim);
+                            rowHTML += `
+                                <div class="border-b border-r border-white/5 relative items-center justify-center p-0.5 bg-black/5 flex">
+                                    ${dentroDoPrazo ? `<div class="gantt-bar w-full h-4 rounded-sm" style="background-color: ${act.cor} !important; opacity: 0.85" title="${act.nome}"></div>` : ''}
+                                </div>`;
+                        });
+                    } else {
+                        let diasAtivosNaSemana = 0;
+                        semanas[s].forEach(d => {
+                            if(verificaDataNoPrazo(d, act.inicio, act.fim)) diasAtivosNaSemana++;
+                        });
+
+                        let alignment = "justify-start"; 
+                        if (diasAtivosNaSemana > 0 && diasAtivosNaSemana < semanas[s].length) {
+                            let temAtividadeNaProximaSemana = false;
+                            if (idx + 1 < listaSemanasChaves.length) {
+                                const proxSemana = listaSemanasChaves[idx + 1];
+                                temAtividadeNaProximaSemana = semanas[proxSemana].some(d => verificaDataNoPrazo(d, act.inicio, act.fim));
+                            }
+                            let temAtividadeNaSemanaAnterior = false;
+                            if (idx - 1 >= 0) {
+                                const antSemana = listaSemanasChaves[idx - 1];
+                                temAtividadeNaSemanaAnterior = semanas[antSemana].some(d => verificaDataNoPrazo(d, act.inicio, act.fim));
+                            }
+                            if (temAtividadeNaProximaSemana && !temAtividadeNaSemanaAnterior) alignment = "justify-end";
+                            else if (temAtividadeNaSemanaAnterior && !temAtividadeNaProximaSemana) alignment = "justify-start";
+                        }
+
+                        rowHTML += `<div class="border-b border-r border-white/5 relative flex items-center ${alignment} p-1 bg-black/5 w-full">`;
+                        if (diasAtivosNaSemana > 0) {
+                            const totalDiasDestaSemana = semanas[s].length;
+                            const larguraPercentual = (diasAtivosNaSemana / totalDiasDestaSemana) * 100;
+                            rowHTML += `<div class="gantt-bar h-2.5 rounded-xs transition-all" style="background-color: ${act.cor} !important; width: ${larguraPercentual}%" title="${diasAtivosNaSemana} dias"></div>`;
+                        }
+                        rowHTML += `</div>`;
+                    }
+                });
+
+                gridContainer.innerHTML += rowHTML;
+            });
+
+            lucide.createIcons();
+        }
+
+        function verificaDataNoPrazo(dataAlvo, strInicio, strFim) {
+            if(!strInicio || !strFim) return false;
+            const dAlvo = new Date(dataAlvo.getFullYear(), dataAlvo.getMonth(), dataAlvo.getDate());
+            
+            const [anoI, mesI, diaI] = strInicio.split('-').map(Number);
+            const dInic = new Date(anoI, mesI - 1, diaI);
+
+            const [anoF, mesF, diaF] = strFim.split('-').map(Number);
+            const dFinal = new Date(anoF, mesF - 1, diaF);
+
+            return dAlvo >= dInic && dAlvo <= dFinal;
+        }
+
+        function formatarDataBR(dataStr) {
+            if(!dataStr) return "";
+            const [ano, mes, dia] = dataStr.split('-');
+            return `${dia}/${mes}/${ano.substring(2)}`;
+        }
+
+        function abrirConfirmModal(mensagem, acaoSim) {
+            document.getElementById('confirmModalMessage').innerText = mensagem;
+            const btnSim = document.getElementById('confirmModalBtnSim');
+            btnSim.onclick = function() { acaoSim(); fecharConfirmModal(); };
+            const modal = document.getElementById('confirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function fecharConfirmModal() {
+            const modal = document.getElementById('confirmModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function exportarJSON() {
+            const agora = new Date();
+            const timestamp = `${agora.getFullYear()}-${String(agora.getMonth()+1).padStart(2,'0')}-${String(agora.getDate()).padStart(2,'0')}`;
+            const dadosStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(estado));
+            const downloadAnchor = document.createElement('a');
+            downloadAnchor.setAttribute("href", dadosStr);
+            downloadAnchor.setAttribute("download", `NavalAnalitica_V10_2_${timestamp}.json`);
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+        }
+
+        function importarJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if(parsed.ambientes && parsed.funcionarios && parsed.atividades) {
+                        estado = parsed;
+                        if(!estado.filtrosAmbiente) estado.filtrosAmbiente = {};
+                        estado.ambientes.forEach(env => {
+                            if(estado.filtrosAmbiente[env] === undefined) estado.filtrosAmbiente[env] = true;
+                        });
+                        atualizarInterface();
+                    } else {
+                        alert("Backup inválido.");
+                    }
+                } catch (err) {
+                    alert("Erro de leitura.");
+                }
+            };
+            reader.readAsText(file);
+        }
+    </script>
+</body>
+</html>
